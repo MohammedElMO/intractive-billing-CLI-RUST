@@ -1,23 +1,22 @@
 struct Bill {
     name: String,
     amount: f64,
-    created_At :DateTime<Local>
+    created_at: DateTime<Local>,
 }
 enum ManagerOption {
     Add,
     List,
+    Delete,
     Abort,
     Invalid,
 }
-// TODO: handle parse error / validate the required inputs (not empty, digit)
-// TODO: clearing what is before when new operation will happen
-// TODO: fix hanging line in lising bills
 
+// TODO: clearing what is before when new operation will happen
+// TODO: deleting with name + list before delete
 use crate::io_opt::{flush, read_info, read_option};
-use std::any::type_name;
-use std::io::{Error, ErrorKind, Result, Write, stdin, stdout};
-use std::process::exit;
 use chrono::{DateTime, Local};
+use std::io::{Error, ErrorKind};
+use std::process::exit;
 
 mod io_opt {
     use std::io::{Write, stdin, stdout};
@@ -28,7 +27,6 @@ mod io_opt {
         let mut value = String::new();
 
         stdin().read_line(&mut value);
-
         Ok(value)
     }
 
@@ -51,12 +49,78 @@ impl ManagerOption {
         for bill in bills {
             println!("bill name :{}", bill.name);
             println!("bill amount : {}", bill.amount);
-            println!("created_at : {}", bill.created_At.format("%Y-%m-%d %H:%M:%S"));
+            println!(
+                "created_at : {}",
+                bill.created_at.format("%Y-%m-%d %H:%M:%S")
+            );
             println!(" ====== ");
         }
     }
 
-    fn add_bill(bills: &mut Vec<Bill>) -> Result<()> {
+    fn format_date(d :DateTime<Local>) -> String {
+        d.format("%Y-%m-%d %H:%M:%S").to_string()
+    }
+    fn print_table(data: &Vec<Bill>) {
+        for col in ["name", "amount", "created_at"] {
+            print!("|| {} \t ", col);
+        }
+        print!("||");
+        println!();
+
+        for row in data {
+            print!("|| {} \t || {} \t\t || {}|| ", row.name, row.amount, Self::format_date(row.created_at));
+            println!();
+        }
+    }
+
+
+    fn list_bills(bills: &Vec<Bill>) {
+        for bill in bills {
+            println!(" ====== ");
+            println!("bill name :{}", bill.name);
+            println!("bill amount : {}", bill.amount);
+            println!(
+                "created_at : {}",
+                bill.created_at.format("%Y-%m-%d %H:%M:%S")
+            );
+            println!(" ====== ");
+        }
+
+    }
+    fn delete_bill(bills: &mut Vec<Bill>) {
+
+
+
+        Self::print_table( bills);
+
+
+        let bill_name = read_info("name").unwrap();
+
+        if bills.iter_mut().find(|bill| bill.name.as_str() == bill_name.trim()).is_some()
+        {
+            bills.retain(|bill| bill.name != bill_name);
+        } else {
+            println!("bill not found");
+        }
+    }
+
+    fn lookup_bill() {
+        // let mut bills_hash: HashMap<_, _> = bills
+        //     .iter()
+        //     .map(|bill| {
+        //         (
+        //             bill.name.clone(),
+        //             Bill {
+        //                 amount: bill.amount,
+        //                 name: bill.name.clone(),
+        //                 created_at: bill.created_at,
+        //             },
+        //         )
+        //     })
+        //     .collect();
+    }
+
+    fn add_bill(bills: &mut Vec<Bill>) -> std::io::Result<()> {
         let name = read_info("name")?.trim().to_string();
         let amount = read_info("amount")?;
 
@@ -67,7 +131,7 @@ impl ManagerOption {
                 bills.push(Bill {
                     amount: value,
                     name: name.clone(),
-                    created_At: Local::now()
+                    created_at: Local::now(),
                 });
             }
             Err(_) => {
@@ -81,7 +145,11 @@ impl ManagerOption {
 
 impl Bill {
     fn new(name: String, amount: f64) -> Self {
-        Self { name, amount,created_At: Local::now() }
+        Self {
+            name,
+            amount,
+            created_at: Local::now(),
+        }
     }
 }
 
@@ -90,10 +158,11 @@ fn display_menu() {
     println!("Choose An Option: ");
     println!("1=add bill");
     println!("2=list Bills");
+    println!("3=Delete Bill");
     println!("5=Exit");
 }
 
-fn validate_option(option: Result<String>) -> String {
+fn validate_option(option: std::io::Result<String>) -> String {
     if option.is_ok() {
         option.unwrap()
     } else {
@@ -107,12 +176,14 @@ fn define_option(option: String) -> ManagerOption {
     match option.trim().to_lowercase().as_str() {
         "1" => ManagerOption::Add,
         "2" => ManagerOption::List,
+        "3" => ManagerOption::Delete,
         "5" => ManagerOption::Abort,
         _ => ManagerOption::Invalid,
     }
 }
 fn processed_to_operations(operation_name: ManagerOption, bills: &mut Vec<Bill>) {
     use ManagerOption::*;
+
     match operation_name {
         Abort => exit(0),
         List => ManagerOption::view_bill_history(&bills),
@@ -128,6 +199,9 @@ fn processed_to_operations(operation_name: ManagerOption, bills: &mut Vec<Bill>)
                     eprintln!("{e}. retry again!");
                 }
             }
+        }
+        Delete => {
+            ManagerOption::delete_bill(bills)
         }
         Invalid => {
             println!("Invalid operation retry");
