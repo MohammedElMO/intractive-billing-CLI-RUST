@@ -1,6 +1,7 @@
 struct Bill {
     name: String,
     amount: f64,
+    created_At :DateTime<Local>
 }
 enum ManagerOption {
     Add,
@@ -16,6 +17,7 @@ use crate::io_opt::{flush, read_info, read_option};
 use std::any::type_name;
 use std::io::{Error, ErrorKind, Result, Write, stdin, stdout};
 use std::process::exit;
+use chrono::{DateTime, Local};
 
 mod io_opt {
     use std::io::{Write, stdin, stdout};
@@ -49,6 +51,7 @@ impl ManagerOption {
         for bill in bills {
             println!("bill name :{}", bill.name);
             println!("bill amount : {}", bill.amount);
+            println!("created_at : {}", bill.created_At.format("%Y-%m-%d %H:%M:%S"));
             println!(" ====== ");
         }
     }
@@ -64,6 +67,7 @@ impl ManagerOption {
                 bills.push(Bill {
                     amount: value,
                     name: name.clone(),
+                    created_At: Local::now()
                 });
             }
             Err(_) => {
@@ -77,7 +81,7 @@ impl ManagerOption {
 
 impl Bill {
     fn new(name: String, amount: f64) -> Self {
-        Self { name, amount }
+        Self { name, amount,created_At: Local::now() }
     }
 }
 
