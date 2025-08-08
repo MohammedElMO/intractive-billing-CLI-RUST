@@ -95,18 +95,22 @@ impl ManagerOption {
             println!(" ====== ");
         }
     }
+
+
     fn delete_bill(bills: &mut Vec<Bill>) -> std::io::Result<()> {
         Self::print_table(bills);
 
         let bill_name = read_info("name")?;
-        let bill_exists = bills
-            .iter()
-            .find(|bill| bill.name.as_str() == bill_name.trim());
 
-        println!("{:?}", bill_exists);
+        let mut bills_hash:HashMap<&str,Bill> = bills.iter().map(|bill| (bill.name.as_str(), bill.clone())).collect();
 
-        if bill_exists.is_some() {
-            bills.retain(|bill| bill.name != bill_name.trim());
+
+
+        if bills_hash.remove(bill_name.trim()).is_some() {
+
+            *bills = bills_hash.values().cloned().collect::<Vec<Bill>>();
+            println!("Bills have been deleted");
+
         } else {
             println!("bill not found");
         }
@@ -114,9 +118,9 @@ impl ManagerOption {
     }
 
     fn lookup_bill(bills: &Vec<Bill>, bill_name: &str) -> Option<Bill> {
-        let mut bills_hash: HashMap<String, _> = bills
+        let mut bills_hash: HashMap<&str, _> = bills
             .iter()
-            .map(|bill| (bill.name.clone(), bill.clone()))
+            .map(|bill| (bill.name.as_str(), bill.clone()))
             .collect();
 
         bills_hash.get(bill_name).cloned()
@@ -146,10 +150,10 @@ impl ManagerOption {
 
                 match bill_amount {
                     Ok(amount) => {
-                        bills.retain(|bill| bill.name != bill_name);
+                        bills.retain(|bill| bill.name != bill_name.trim());
 
                         let new_bill = Bill {
-                            name: new_bill_name.trim().to_string(),
+                            name: new_bill_name,
                             amount,
                             created_at: (Local::now()),
                         };
@@ -191,6 +195,11 @@ impl ManagerOption {
 
         Ok(())
     }
+
+
+    fn navigate_back(bills: &mut Vec<Bill>)  {
+       start(bills);
+    }
 }
 
 impl Bill {
@@ -224,7 +233,7 @@ fn validate_option(option: std::io::Result<String>) -> String {
 fn define_option(option: String) -> ManagerOption {
     // convert the option from a string to an acctual operation
     // Add,List...
-    match option.trim().to_lowercase().as_str() {
+    match option.to_lowercase().trim() {
         "1" => ManagerOption::Add,
         "2" => ManagerOption::List,
         "3" => ManagerOption::Delete,
@@ -241,7 +250,8 @@ fn processed_to_operations(operation_name: ManagerOption, bills: &mut Vec<Bill>)
         List => ManagerOption::view_bill_history(&bills),
         Add => ManagerOption::add_bill(bills).expect("REASON add"),
         Delete => ManagerOption::delete_bill(bills).expect("REASON delete"),
-        Edit => ManagerOption::edit_bill(bills).expect("REASON edit"),
+        Edit => {
+            ManagerOption::edit_bill(bills).expect("REASON edit") },
         Invalid => {
             println!("Invalid operation retry");
             retry(bills)
