@@ -1,3 +1,4 @@
+#[derive(Debug, Clone)]
 struct Bill {
     name: String,
     amount: f64,
@@ -9,24 +10,31 @@ enum ManagerOption {
     Delete,
     Abort,
     Invalid,
+    Edit,
 }
 
+use std::collections::HashMap;
 // TODO: clearing what is before when new operation will happen
-// TODO: deleting with name + list before delete
+
 use crate::io_opt::{flush, read_info, read_option};
 use chrono::{DateTime, Local};
-use std::io::{Error, ErrorKind};
 use std::process::exit;
 
 mod io_opt {
     use std::io::{Write, stdin, stdout};
+    use std::process::exit;
 
-    pub fn read_info(prop: &str) -> std::io::Result<String> {
-        print!("provide the {} : ", prop);
+    pub fn read_info(message: &str) -> std::io::Result<String> {
+        print!("{} ", message);
         flush();
         let mut value = String::new();
 
-        stdin().read_line(&mut value);
+        let reader = stdin().read_line(&mut value);
+
+        if reader.is_err() {
+            println!("Error reading input!");
+            exit(1);
+        }
         Ok(value)
     }
 
@@ -35,7 +43,12 @@ mod io_opt {
 
         let reader = stdin().read_line(&mut option);
 
-        Ok(option)
+        if reader.is_err() {
+            println!("Error reading input");
+            exit(0);
+        }
+
+        Ok(option.trim().to_string())
     }
 
     pub fn flush() {
@@ -46,18 +59,10 @@ mod io_opt {
 impl ManagerOption {
     fn view_bill_history(bills: &Vec<Bill>) {
         println!("<<< Bills History >>> ");
-        for bill in bills {
-            println!("bill name :{}", bill.name);
-            println!("bill amount : {}", bill.amount);
-            println!(
-                "created_at : {}",
-                bill.created_at.format("%Y-%m-%d %H:%M:%S")
-            );
-            println!(" ====== ");
-        }
+        Self::print_table(bills);
     }
 
-    fn format_date(d :DateTime<Local>) -> String {
+    fn format_date(d: DateTime<Local>) -> String {
         d.format("%Y-%m-%d %H:%M:%S").to_string()
     }
     fn print_table(data: &Vec<Bill>) {
@@ -68,11 +73,15 @@ impl ManagerOption {
         println!();
 
         for row in data {
-            print!("|| {} \t || {} \t\t || {}|| ", row.name, row.amount, Self::format_date(row.created_at));
+            print!(
+                "|| {} \t || {} \t\t || {}|| ",
+                row.name,
+                row.amount,
+                Self::format_date(row.created_at)
+            );
             println!();
         }
     }
-
 
     fn list_bills(bills: &Vec<Bill>) {
         for bill in bills {
@@ -85,41 +94,79 @@ impl ManagerOption {
             );
             println!(" ====== ");
         }
-
     }
-    fn delete_bill(bills: &mut Vec<Bill>) {
+    fn delete_bill(bills: &mut Vec<Bill>) -> std::io::Result<()> {
+        Self::print_table(bills);
 
+        let bill_name = read_info("name")?;
+        let bill_exists = bills
+            .iter()
+            .find(|bill| bill.name.as_str() == bill_name.trim());
 
+        println!("{:?}", bill_exists);
 
-        Self::print_table( bills);
-
-
-        let bill_name = read_info("name").unwrap();
-
-        if bills.iter_mut().find(|bill| bill.name.as_str() == bill_name.trim()).is_some()
-        {
-            bills.retain(|bill| bill.name != bill_name);
+        if bill_exists.is_some() {
+            bills.retain(|bill| bill.name != bill_name.trim());
         } else {
             println!("bill not found");
         }
+        Ok(())
     }
 
-    fn lookup_bill() {
-        // let mut bills_hash: HashMap<_, _> = bills
-        //     .iter()
-        //     .map(|bill| {
-        //         (
-        //             bill.name.clone(),
-        //             Bill {
-        //                 amount: bill.amount,
-        //                 name: bill.name.clone(),
-        //                 created_at: bill.created_at,
-        //             },
-        //         )
-        //     })
-        //     .collect();
+    fn lookup_bill(bills: &Vec<Bill>, bill_name: &str) -> Option<Bill> {
+        let mut bills_hash: HashMap<String, _> = bills
+            .iter()
+            .map(|bill| (bill.name.clone(), bill.clone()))
+            .collect();
+
+        bills_hash.get(bill_name).cloned()
     }
 
+    fn edit_bill(bills: &mut Vec<Bill>) -> std::io::Result<()> {
+        Self::print_table(bills);
+
+        let bill_name = read_info("select a name of the bill to edit: ")?;
+
+        let bill = Self::lookup_bill(bills, bill_name.trim());
+
+        match bill {
+            None => {
+                println!("bill not found");
+            }
+            Some(default_bill) => {
+                let new_bill_name =
+                    read_info("provide the new name : ").unwrap_or(default_bill.name);
+
+                let bill_amount_str = match read_info("provide the new amount : ") {
+                    Ok(s) if !s.trim().is_empty() => s,
+                    _ => default_bill.amount.to_string(),
+                };
+
+                let bill_amount = bill_amount_str.trim().parse();
+
+                match bill_amount {
+                    Ok(amount) => {
+                        bills.retain(|bill| bill.name != bill_name);
+
+                        let new_bill = Bill {
+                            name: new_bill_name.trim().to_string(),
+                            amount,
+                            created_at: (Local::now()),
+                        };
+
+                        bills.push(new_bill);
+                        println!();
+                        println!("bill name:{} was updated!", bill_name);
+                        println!();
+                    }
+                    Err(err) => {
+                        eprintln!("Amount must be a number");
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
     fn add_bill(bills: &mut Vec<Bill>) -> std::io::Result<()> {
         let name = read_info("name")?.trim().to_string();
         let amount = read_info("amount")?;
@@ -133,9 +180,12 @@ impl ManagerOption {
                     name: name.clone(),
                     created_at: Local::now(),
                 });
+                println!();
+                println!("bill was added!");
+                println!();
             }
             Err(_) => {
-                return Err(Error::new(ErrorKind::InvalidInput, "Amount not a number"));
+                eprintln!("Amount not a number. retry again!");
             }
         }
 
@@ -154,11 +204,12 @@ impl Bill {
 }
 
 fn display_menu() {
-    println!("<<<<< Welcome To The Intractive Bill Manager >>>>>>>");
+    println!("<<<<< Welcome To The Interactive Bill Manager >>>>>>>");
     println!("Choose An Option: ");
     println!("1=add bill");
     println!("2=list Bills");
     println!("3=Delete Bill");
+    println!("4=Edit Bill");
     println!("5=Exit");
 }
 
@@ -177,6 +228,7 @@ fn define_option(option: String) -> ManagerOption {
         "1" => ManagerOption::Add,
         "2" => ManagerOption::List,
         "3" => ManagerOption::Delete,
+        "4" => ManagerOption::Edit,
         "5" => ManagerOption::Abort,
         _ => ManagerOption::Invalid,
     }
@@ -187,22 +239,9 @@ fn processed_to_operations(operation_name: ManagerOption, bills: &mut Vec<Bill>)
     match operation_name {
         Abort => exit(0),
         List => ManagerOption::view_bill_history(&bills),
-        Add => {
-            let result = ManagerOption::add_bill(bills);
-            match result {
-                Ok(_) => {
-                    println!();
-                    println!("bill was added!");
-                    println!();
-                }
-                Err(e) => {
-                    eprintln!("{e}. retry again!");
-                }
-            }
-        }
-        Delete => {
-            ManagerOption::delete_bill(bills)
-        }
+        Add => ManagerOption::add_bill(bills).expect("REASON add"),
+        Delete => ManagerOption::delete_bill(bills).expect("REASON delete"),
+        Edit => ManagerOption::edit_bill(bills).expect("REASON edit"),
         Invalid => {
             println!("Invalid operation retry");
             retry(bills)
